@@ -1,26 +1,24 @@
 
 output "frontend_a_bucket" {
-  value = module.frontend_a_s3.bucket_id
+  description = "S3 bucket name for Frontend A"
+
+  value = module.website_buckets["website_one"].s3_bucket_id
 }
 
 output "frontend_b_bucket" {
-  value = module.frontend_b_s3.bucket_id
+  description = "S3 bucket name for Frontend B"
+
+  value = module.website_buckets["website_two"].s3_bucket_id
 }
 
-output "website_bucket_names" {
-  description = "Names of the created website buckets"
+output "frontend_a_website_endpoint" {
+  description = "Website endpoint for Frontend A"
 
-  value = {
-    for name, bucket in module.website_buckets :
-    name => bucket.s3_bucket_id
-  }
+  value = module.website_buckets["website_one"].s3_bucket_website_endpoint
 }
 
-output "website_endpoints" {
-  description = "S3 static website endpoints"
+output "frontend_b_website_endpoint" {
+  description = "Website endpoint for Frontend B"
 
-  value = {
-    for name, bucket in module.website_buckets :
-    name => bucket.s3_bucket_website_endpoint
-  }
+  value = module.website_buckets["website_two"].s3_bucket_website_endpoint
 }
