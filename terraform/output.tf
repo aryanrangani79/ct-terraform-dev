@@ -22,3 +22,14 @@ output "frontend_b_website_endpoint" {
 
   value = module.website_buckets["website_two"].s3_bucket_website_endpoint
 }
+output "vp_hotel_contact_flow_arn" {
+  value = data.aws_connect_contact_flow.vp_hotel.arn
+}
+
+output "vp_hotel_api_id" {
+  value = data.aws_api_gateway_rest_api.vp_hotel.id
+}
+
+output "vp_hotel_api_arn" {
+  value = data.aws_api_gateway_rest_api.vp_hotel.arn
+}

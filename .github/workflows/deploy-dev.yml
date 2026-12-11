@@ -104,6 +104,10 @@ jobs:
           VITE_API_BASE: ${{ vars.VITE_API_BASE }}
           VITE_CONNECT_REGION: ${{ vars.VITE_CONNECT_REGION }}
         run: |
+          echo "Checking frontend configuration..."
+          test -n "$VITE_API_BASE" || (echo "VITE_API_BASE is missing" && exit 1)
+          test -n "$VITE_CONNECT_REGION" || (echo "VITE_CONNECT_REGION is missing" && exit 1)
+
           npm ci
           npm run build
 
