@@ -24,3 +24,7 @@ variable "tags" {
     CoOwner     = "varun_pattani"
   }
 }
+variable "connect_instance_id" {
+  description = "Existing Amazon Connect instance ID"
+  type        = string
+}
