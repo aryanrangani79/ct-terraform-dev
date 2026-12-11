@@ -27,7 +27,7 @@ data "aws_iam_policy_document" "website_policy" {
 }
 
 module "website_buckets" {
-  for_each = var.bucket_names
+  for_each = local.bucket_names
 
   source = "git::https://github.com/rajtala12/All-Terraform-Module.git//terraform-aws-s3-bucket?ref=main"
 
