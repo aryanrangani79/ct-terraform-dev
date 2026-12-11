@@ -1,6 +1,13 @@
+data "aws_caller_identity" "current" {}
 
+locals {
+  bucket_names = {
+    website_one = "ct-s3-frontend1-use1-dev-1-${data.aws_caller_identity.current.account_id}"
+    website_two = "ct-s3-frontend2-use1-dev-2-${data.aws_caller_identity.current.account_id}"
+  }
+}
 data "aws_iam_policy_document" "website_policy" {
-  for_each = var.bucket_names
+  for_each = local.bucket_names
 
   statement {
     sid    = "PublicReadForWebsite"

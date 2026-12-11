@@ -183,19 +183,16 @@ jobs:
           name: react-frontend-dist
           path: frontend-dist
 
-      - name: Verify S3 buckets exist
+      - name: Get AWS Account ID
+        id: aws-account
         run: |
-          aws s3api head-bucket \
-            --bucket ct-s3-frontend1-use1-dev-1
-
-          aws s3api head-bucket \
-            --bucket ct-s3-frontend2-use1-dev-2
+          echo "account_id=$(aws sts get-caller-identity --query Account --output text)" >> "$GITHUB_OUTPUT"
 
       - name: Deploy Agent Frontend
         run: |
           aws s3 sync \
             frontend-dist/Agent-Frontend/dist/ \
-            s3://ct-s3-frontend1-use1-dev-1/ \
+            s3://ct-s3-frontend1-use1-dev-1-${{ steps.aws-account.outputs.account_id }}/ \
             --delete \
             --region us-east-1
 
@@ -203,6 +200,6 @@ jobs:
         run: |
           aws s3 sync \
             frontend-dist/Customer-chat/dist/ \
-            s3://ct-s3-frontend2-use1-dev-2/ \
+            s3://ct-s3-frontend2-use1-dev-2-${{ steps.aws-account.outputs.account_id }}/ \
             --delete \
             --region us-east-1
