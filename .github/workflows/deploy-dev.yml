@@ -1,8 +1,21 @@
 
-name: Terraform Dev Plan
+name: Terraform Dev Plan, Apply and Frontend Deployment
 
 on:
   workflow_dispatch:
+    inputs:
+      apply_terraform:
+        description: "Apply the reviewed Terraform plan and create/update AWS resources"
+        required: true
+        type: boolean
+        default: false
+
+      deploy_to_s3:
+        description: "Deploy both frontend builds to S3 after Terraform apply"
+        required: true
+        type: boolean
+        default: false
+
   repository_dispatch:
     types:
       - deploy-dev
@@ -12,16 +25,17 @@ permissions:
   id-token: write
 
 concurrency:
-  group: ct-terraform-dev-plan
+  group: ct-terraform-dev
   cancel-in-progress: false
 
 env:
-  AWS_REGION: ap-south-1
+  AWS_REGION: us-east-1
   TF_WORKING_DIR: terraform
 
 jobs:
+
   terraform-plan:
-    name: Terraform Format, Validate and Plan
+    name: Terraform Plan and Frontend Build
     runs-on: ubuntu-latest
 
     steps:
@@ -54,4 +68,136 @@ jobs:
 
       - name: Terraform Plan
         working-directory: ${{ env.TF_WORKING_DIR }}
-        run: terraform plan -input=false -no-color
+        run: terraform plan -input=false -no-color -out=tfplan
+
+      - name: Upload Terraform Plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-plan
+          path: terraform/tfplan
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Checkout frontend repository at exact commit
+        env:
+          FRONTEND_REF: ${{ github.event.client_payload.ref || 'main' }}
+        run: |
+          git clone --no-checkout https://github.com/VarunP421/Chat-task.git frontend-source
+          git -C frontend-source fetch --depth 1 origin "$FRONTEND_REF"
+          git -C frontend-source checkout --detach FETCH_HEAD
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build Agent Frontend
+        working-directory: frontend-source/Agent-Frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build Customer Chat
+        working-directory: frontend-source/Customer-chat
+        run: |
+          npm ci
+          npm run build
+
+      - name: Upload frontend build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: react-frontend-dist
+          path: |
+            frontend-source/Agent-Frontend/dist/
+            frontend-source/Customer-chat/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  terraform-apply:
+    name: Terraform Apply
+    runs-on: ubuntu-latest
+    needs: terraform-plan
+
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.apply_terraform == true
+
+    environment: dev-approval
+
+    steps:
+      - name: Checkout Terraform repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform init -input=false
+
+      - name: Download reviewed Terraform Plan
+        uses: actions/download-artifact@v4
+        with:
+          name: terraform-plan
+          path: terraform
+
+      - name: Terraform Apply
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: terraform apply -input=false -auto-approve tfplan
+
+  deploy-to-s3:
+    name: Deploy Frontends to S3
+    runs-on: ubuntu-latest
+    needs:
+      - terraform-plan
+      - terraform-apply
+
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.apply_terraform == true &&
+      inputs.deploy_to_s3 == true
+
+    environment: dev-approval
+
+    steps:
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Download frontend build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: react-frontend-dist
+          path: frontend-dist
+
+      - name: Verify S3 buckets exist
+        run: |
+          aws s3api head-bucket \
+            --bucket ct-s3-frontend1-use1-dev-1
+
+          aws s3api head-bucket \
+            --bucket ct-s3-frontend2-use1-dev-2
+
+      - name: Deploy Agent Frontend
+        run: |
+          aws s3 sync \
+            frontend-dist/Agent-Frontend/dist/ \
+            s3://ct-s3-frontend1-use1-dev-1/ \
+            --delete \
+            --region us-east-1
+
+      - name: Deploy Customer Chat
+        run: |
+          aws s3 sync \
+            frontend-dist/Customer-chat/dist/ \
+            s3://ct-s3-frontend2-use1-dev-2/ \
+            --delete \
+            --region us-east-1
