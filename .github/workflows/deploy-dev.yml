@@ -101,7 +101,7 @@ jobs:
         with:
           repository: VarunP421/Chat-task
           ref: ${{ github.event.client_payload.ref || 'main' }}
-          token: ${{ secrets.FRONTEND_REPO_READ_TOKEN }}
+          token: ${{ secrets.TERRAFORM_REPO_DISPATCH_TOKEN }}
           path: frontend-source
           persist-credentials: false
 
