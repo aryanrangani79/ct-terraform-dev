@@ -101,14 +101,8 @@ jobs:
         with:
           repository: VarunP421/Chat-task
           ref: ${{ github.event.client_payload.ref || 'main' }}
-          token: ${{ secrets.TERRAFORM_REPO_DISPATCH_TOKEN }}
           path: frontend-source
           persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
 
       # -----------------------------------------
       # BUILD AGENT FRONTEND
