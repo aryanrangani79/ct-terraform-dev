@@ -97,11 +97,16 @@ jobs:
           npm ci
           npm run build
 
+      
       - name: Build Customer Chat
         working-directory: frontend-source/Customer-chat
+        env:
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+          VITE_CONNECT_REGION: ${{ vars.VITE_CONNECT_REGION }}
         run: |
           npm ci
           npm run build
+
 
       - name: Upload frontend build artifacts
         uses: actions/upload-artifact@v4
