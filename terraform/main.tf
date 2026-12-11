@@ -33,7 +33,7 @@ module "website_buckets" {
   }
 
   # Public access is required for direct S3 website hosting.
-  attach_public_policy = true
+  attach_public_policy    = true
   block_public_acls       = false
   block_public_policy     = false
   ignore_public_acls      = false
