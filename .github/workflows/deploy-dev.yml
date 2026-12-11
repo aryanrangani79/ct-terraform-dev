@@ -5,13 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       apply_terraform:
-        description: "Apply the reviewed Terraform plan and create/update AWS resources"
+        description: "Apply the reviewed Terraform plan"
         required: true
         type: boolean
         default: false
 
       deploy_to_s3:
-        description: "Deploy both frontend builds to S3 after Terraform apply"
+        description: "Deploy both frontend builds to S3"
         required: true
         type: boolean
         default: false
@@ -35,6 +35,9 @@ env:
 
 jobs:
 
+  # -----------------------------------------
+  # JOB 1: TERRAFORM PLAN + FRONTEND BUILD
+  # -----------------------------------------
   terraform-plan:
     name: Terraform Plan and Frontend Build
     runs-on: ubuntu-latest
@@ -71,43 +74,34 @@ jobs:
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: terraform validate
 
-      
       - name: Terraform Plan
         working-directory: ${{ env.TF_WORKING_DIR }}
-        shell: bash
+        env:
+          TF_VAR_connect_instance_id: ${{ vars.CONNECT_INSTANCE_ID }}
         run: |
-          echo "Terraform version:"
-          terraform version
+          terraform plan \
+            -input=false \
+            -no-color \
+            -out=tfplan
 
-          set +e
-          terraform plan -input=false -no-color -out=tfplan 2>&1 | tee terraform-plan.log
-          PLAN_EXIT_CODE=${PIPESTATUS[0]}
-
-          echo "Terraform plan exit code: $PLAN_EXIT_CODE"
-
-          if [ "$PLAN_EXIT_CODE" -ne 0 ]; then
-            echo "Terraform plan failed. Check the output above."
-            exit "$PLAN_EXIT_CODE"
-          fi
-
-          echo "Terraform plan completed successfully."
-
-
-      
-      - name: Upload Terraform diagnostic log
-        if: always()
+      # Upload the saved plan for the apply job.
+      - name: Upload Terraform Plan
         uses: actions/upload-artifact@v4
         with:
-          name: terraform-diagnostic-log
-          path: terraform/terraform-plan.log
-          if-no-files-found: ignore
+          name: terraform-plan
+          path: terraform/tfplan
+          if-no-files-found: error
+          retention-days: 1
 
-
-      - name: Checkout frontend repository at exact commit
+      # -----------------------------------------
+      # CHECKOUT FRONTEND REPOSITORY
+      # -----------------------------------------
+      - name: Checkout Frontend Repository
         uses: actions/checkout@v4
         with:
           repository: VarunP421/Chat-task
           ref: ${{ github.event.client_payload.ref || 'main' }}
+          token: ${{ secrets.FRONTEND_REPO_READ_TOKEN }}
           path: frontend-source
           persist-credentials: false
 
@@ -116,12 +110,18 @@ jobs:
         with:
           node-version: 22
 
+      # -----------------------------------------
+      # BUILD AGENT FRONTEND
+      # -----------------------------------------
       - name: Build Agent Frontend
         working-directory: frontend-source/Agent-Frontend
         run: |
           npm ci
           npm run build
 
+      # -----------------------------------------
+      # BUILD CUSTOMER CHAT
+      # -----------------------------------------
       - name: Build Customer Chat
         working-directory: frontend-source/Customer-chat
         env:
@@ -129,13 +129,15 @@ jobs:
           VITE_CONNECT_REGION: ${{ vars.VITE_CONNECT_REGION }}
         run: |
           echo "Checking frontend configuration..."
+
           test -n "$VITE_API_BASE" || (echo "VITE_API_BASE is missing" && exit 1)
           test -n "$VITE_CONNECT_REGION" || (echo "VITE_CONNECT_REGION is missing" && exit 1)
 
           npm ci
           npm run build
 
-      - name: Upload frontend build artifacts
+      # Upload both dist folders.
+      - name: Upload Frontend Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: react-frontend-dist
@@ -145,10 +147,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+
+  # -----------------------------------------
+  # JOB 2: TERRAFORM APPLY
+  # -----------------------------------------
   terraform-apply:
     name: Terraform Apply
     runs-on: ubuntu-latest
-    needs: terraform-plan
+
+    needs:
+      - terraform-plan
 
     if: >-
       github.event_name == 'workflow_dispatch' &&
@@ -157,7 +165,7 @@ jobs:
     environment: dev-approval
 
     steps:
-      - name: Checkout Terraform repository at planned commit
+      - name: Checkout Terraform repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -177,19 +185,31 @@ jobs:
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: terraform init -input=false
 
-      - name: Download reviewed Terraform Plan
+      # Download the plan created in JOB 1.
+      - name: Download Terraform Plan
         uses: actions/download-artifact@v4
         with:
           name: terraform-plan
           path: terraform
 
+      - name: Verify Terraform Plan Artifact
+        working-directory: ${{ env.TF_WORKING_DIR }}
+        run: |
+          test -f tfplan || (echo "Terraform plan artifact is missing" && exit 1)
+          ls -lh tfplan
+
       - name: Terraform Apply
         working-directory: ${{ env.TF_WORKING_DIR }}
         run: terraform apply -input=false -auto-approve tfplan
 
+
+  # -----------------------------------------
+  # JOB 3: DEPLOY FRONTENDS TO S3
+  # -----------------------------------------
   deploy-to-s3:
     name: Deploy Frontends to S3
     runs-on: ubuntu-latest
+
     needs:
       - terraform-plan
       - terraform-apply
@@ -208,17 +228,29 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Download frontend build artifacts
+      # Download the frontend dist folders from JOB 1.
+      - name: Download Frontend Build Artifacts
         uses: actions/download-artifact@v4
         with:
           name: react-frontend-dist
           path: frontend-dist
+
+      - name: Verify Frontend Build Artifacts
+        run: |
+          echo "Checking Agent Frontend..."
+          test -d frontend-dist/Agent-Frontend/dist
+
+          echo "Checking Customer Chat..."
+          test -d frontend-dist/Customer-chat/dist
 
       - name: Get AWS Account ID
         id: aws-account
         run: |
           echo "account_id=$(aws sts get-caller-identity --query Account --output text)" >> "$GITHUB_OUTPUT"
 
+      # -----------------------------------------
+      # DEPLOY AGENT FRONTEND
+      # -----------------------------------------
       - name: Deploy Agent Frontend
         run: |
           aws s3 sync \
@@ -227,6 +259,9 @@ jobs:
             --delete \
             --region "$AWS_REGION"
 
+      # -----------------------------------------
+      # DEPLOY CUSTOMER CHAT
+      # -----------------------------------------
       - name: Deploy Customer Chat
         run: |
           aws s3 sync \
@@ -234,3 +269,7 @@ jobs:
             s3://ct-s3-frontend2-use1-dev-2-${{ steps.aws-account.outputs.account_id }}/ \
             --delete \
             --region "$AWS_REGION"
+
+      - name: Deployment Completed
+        run: |
+          echo "Both frontend applications deployed successfully."
