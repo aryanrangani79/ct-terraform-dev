@@ -28,9 +28,7 @@ data "aws_iam_policy_document" "website_policy" {
       identifiers = ["cloudfront.amazonaws.com"]
     }
 
-    actions = [
-      "s3:GetObject"
-    ]
+    actions = ["s3:GetObject"]
 
     resources = [
       "${module.website_buckets[each.key].bucket_arn}/*"
@@ -68,8 +66,8 @@ module "website_buckets" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 
-  attach_policy = true
-  policy        = data.aws_iam_policy_document.website_policy[each.key].json
+  # attach_policy = true
+  # policy        = data.aws_iam_policy_document.website_policy[each.key].json
 
   tags = var.tags
 }
