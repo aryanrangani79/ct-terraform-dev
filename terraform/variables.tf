@@ -28,3 +28,8 @@ variable "connect_instance_id" {
   description = "Existing Amazon Connect instance ID"
   type        = string
 }
+
+variable "force_destroy" {
+  type        = bool
+  default     = false
+}

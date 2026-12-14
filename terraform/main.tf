@@ -11,7 +11,7 @@ locals {
 # Look up existing S3 buckets.
 data "aws_s3_bucket" "frontend" {
   for_each = local.bucket_names
-
+   
   bucket = each.value
 }
 
@@ -55,7 +55,7 @@ module "website_buckets" {
 
   bucket = each.value
   region = var.aws_region
-
+  force_destroy = var.force_destroy
   website = {
     index_document = "index.html"
     error_document = "index.html"
