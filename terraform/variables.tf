@@ -30,6 +30,6 @@ variable "connect_instance_id" {
 }
 
 variable "force_destroy" {
-  type        = bool
-  default     = false
+  type    = bool
+  default = false
 }

@@ -11,7 +11,7 @@ locals {
 # Look up existing S3 buckets.
 data "aws_s3_bucket" "frontend" {
   for_each = local.bucket_names
-   
+
   bucket = each.value
 }
 
@@ -53,8 +53,8 @@ module "website_buckets" {
 
   source = "git::https://github.com/rajtala12/All-Terraform-Module.git//terraform-aws-s3-bucket?ref=main"
 
-  bucket = each.value
-  region = var.aws_region
+  bucket        = each.value
+  region        = var.aws_region
   force_destroy = var.force_destroy
   website = {
     index_document = "index.html"
