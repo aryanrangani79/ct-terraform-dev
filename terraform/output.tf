@@ -33,3 +33,17 @@ output "vp_hotel_api_id" {
 output "vp_hotel_api_arn" {
   value = data.aws_api_gateway_rest_api.vp_hotel.arn
 }
+
+output "frontend_cloudfront_urls" {
+  value = {
+    for name, distribution in aws_cloudfront_distribution.frontend :
+    name => "https://${distribution.domain_name}"
+  }
+}
+
+output "frontend_cloudfront_distribution_ids" {
+  value = {
+    for name, distribution in aws_cloudfront_distribution.frontend :
+    name => distribution.id
+  }
+}

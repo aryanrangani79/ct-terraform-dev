@@ -1,3 +1,4 @@
+
 data "aws_caller_identity" "current" {}
 
 locals {
@@ -6,26 +7,47 @@ locals {
     website_two = "ct-s3-frontend2-use1-dev-2-${data.aws_caller_identity.current.account_id}"
   }
 }
+
+# Look up existing S3 buckets.
+data "aws_s3_bucket" "frontend" {
+  for_each = local.bucket_names
+
+  bucket = each.value
+}
+
+# Allow only the corresponding CloudFront distribution to read objects.
 data "aws_iam_policy_document" "website_policy" {
   for_each = local.bucket_names
 
   statement {
-    sid    = "PublicReadForWebsite"
+    sid    = "AllowCloudFrontReadOnly"
     effect = "Allow"
 
     principals {
-      type        = "AWS"
-      identifiers = ["*"]
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
     }
 
-    actions = ["s3:GetObject"]
+    actions = [
+      "s3:GetObject"
+    ]
 
     resources = [
-      "arn:aws:s3:::${each.value}/*"
+      "${data.aws_s3_bucket.frontend[each.key].arn}/*"
     ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+
+      values = [
+        aws_cloudfront_distribution.frontend[each.key].arn
+      ]
+    }
   }
 }
 
+# Existing S3 buckets are managed by this module.
 module "website_buckets" {
   for_each = local.bucket_names
 
@@ -39,18 +61,15 @@ module "website_buckets" {
     error_document = "index.html"
   }
 
-  # Public access is required for direct S3 website hosting.
-  attach_public_policy    = true
-  block_public_acls       = false
-  block_public_policy     = false
-  ignore_public_acls      = false
-  restrict_public_buckets = false
+  # Private S3 access through CloudFront OAC.
+  attach_public_policy    = false
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
 
   attach_policy = true
   policy        = data.aws_iam_policy_document.website_policy[each.key].json
 
   tags = var.tags
-
-  # This input is present in the module's current source.
-  # putin_khuylo = true
 }
