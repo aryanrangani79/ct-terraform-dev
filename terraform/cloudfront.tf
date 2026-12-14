@@ -17,7 +17,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   price_class         = "PriceClass_100"
 
   origin {
-    domain_name              = data.aws_s3_bucket.frontend[each.key].bucket_regional_domain_name
+    domain_name              = module.website_buckets[each.key].bucket_regional_domain_name
     origin_id                = "s3-${each.key}"
     origin_access_control_id = aws_cloudfront_origin_access_control.frontend[each.key].id
   }

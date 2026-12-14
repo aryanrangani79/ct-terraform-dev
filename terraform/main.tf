@@ -9,11 +9,11 @@ locals {
 }
 
 # Look up existing S3 buckets.
-data "aws_s3_bucket" "frontend" {
-  for_each = local.bucket_names
+# data "aws_s3_bucket" "frontend" {
+#   for_each = local.bucket_names
 
-  bucket = each.value
-}
+#   bucket = each.value
+# }
 
 # Allow only the corresponding CloudFront distribution to read objects.
 data "aws_iam_policy_document" "website_policy" {
@@ -33,7 +33,7 @@ data "aws_iam_policy_document" "website_policy" {
     ]
 
     resources = [
-      "${data.aws_s3_bucket.frontend[each.key].arn}/*"
+      "${module.website_buckets[each.key].bucket_arn}/*"
     ]
 
     condition {
